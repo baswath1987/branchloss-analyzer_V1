@@ -1,0 +1,1605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BranchLoss Analyzer — Surface Retention & Intrinsic Protein Properties</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', sans-serif; background: #f0f2f5; color: #1a1a2e; }
+
+        header { background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%); color: white; padding: 28px 24px; box-shadow: 0 4px 20px rgba(0,0,0,0.15); }
+        .header-content { max-width: 1400px; margin: 0 auto; }
+        h1 { font-size: 28px; font-weight: 700; margin-bottom: 6px; letter-spacing: -0.5px; }
+        .subtitle { font-size: 13px; opacity: 0.85; line-height: 1.5; }
+        .version-badge { display: inline-block; background: rgba(255,255,255,0.15); padding: 2px 8px; border-radius: 4px; font-size: 11px; margin-left: 8px; vertical-align: middle; }
+
+        .container { max-width: 1400px; margin: 0 auto; padding: 24px 20px; }
+        .section { background: white; border-radius: 10px; padding: 24px; margin-bottom: 20px; box-shadow: 0 1px 8px rgba(0,0,0,0.06); border: 1px solid #e8ecf0; }
+        .section-title { font-size: 18px; font-weight: 600; margin-bottom: 16px; color: #1a1a2e; display: flex; align-items: center; gap: 8px; }
+
+        textarea { width: 100%; min-height: 90px; padding: 12px; border: 2px solid #e0e4e8; border-radius: 8px; font-family: 'SF Mono', 'Monaco', 'Consolas', monospace; font-size: 13px; resize: vertical; transition: border-color 0.2s; }
+        textarea:focus { outline: none; border-color: #0f3460; }
+
+        .input-help { font-size: 12px; color: #7f8c8d; margin-top: 8px; }
+        .button-group { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; align-items: center; }
+
+        .btn-primary { background: linear-gradient(135deg, #0f3460, #16213e); color: white; border: none; padding: 11px 24px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; transition: all 0.2s; }
+        .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(15,52,96,0.3); }
+        .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+        .btn-secondary { background: white; color: #1a1a2e; border: 2px solid #d0d4d8; padding: 10px 20px; border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 500; transition: all 0.2s; }
+        .btn-secondary:hover { border-color: #0f3460; color: #0f3460; }
+
+        .loading-spinner { display: none; width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.3); border-top-color: white; border-radius: 50%; animation: spin 0.6s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        .status-message { padding: 10px 14px; border-radius: 6px; font-size: 13px; margin-bottom: 12px; display: none; }
+        .status-message.info { display: block; background: #eef4fb; color: #1a5276; border-left: 4px solid #2980b9; }
+        .status-message.error { display: block; background: #fdecea; color: #922b21; border-left: 4px solid #e74c3c; }
+        .status-message.success { display: block; background: #e8f8f0; color: #1e8449; border-left: 4px solid #27ae60; }
+
+        /* Results cards */
+        .protein-card { background: white; border: 1px solid #e0e4e8; border-radius: 10px; margin-bottom: 16px; overflow: hidden; transition: box-shadow 0.2s; }
+        .protein-card:hover { box-shadow: 0 4px 16px rgba(0,0,0,0.08); }
+
+        .card-header { display: flex; align-items: center; gap: 16px; padding: 16px 20px; border-bottom: 1px solid #f0f0f0; flex-wrap: wrap; }
+        .gene-name { font-size: 22px; font-weight: 700; color: #1a1a2e; }
+        .uniprot-id { font-size: 13px; color: #7f8c8d; font-family: monospace; }
+        .prediction-pills { display: flex; gap: 10px; margin-left: auto; flex-wrap: wrap; }
+
+        .pill { padding: 6px 14px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+        .pill-down { background: #fdecea; color: #c0392b; }
+        .pill-unchanged { background: #e8f8f0; color: #1e8449; }
+        .pill-error { background: #f5f5f5; color: #999; }
+
+        .pred-box { text-align: center; padding: 4px 12px; border-radius: 6px; }
+        .pred-box .label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; color: #7f8c8d; }
+        .pred-box .value { font-size: 16px; font-weight: 700; font-family: monospace; }
+
+        .card-body { padding: 20px; }
+
+        /* Two-column layout */
+        .card-columns { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        @media (max-width: 900px) { .card-columns { grid-template-columns: 1fr; } }
+
+        .card-section-title { font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.8px; color: #7f8c8d; margin-bottom: 10px; }
+
+        /* Waterfall chart */
+        .waterfall-container { width: 100%; overflow-x: auto; }
+        .waterfall-bar { cursor: pointer; }
+        .waterfall-bar:hover { opacity: 0.85; }
+
+        /* Driver table */
+        .driver-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        .driver-table th { text-align: left; padding: 6px 8px; border-bottom: 2px solid #e0e4e8; font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; color: #7f8c8d; }
+        .driver-table td { padding: 6px 8px; border-bottom: 1px solid #f0f0f0; }
+        .driver-table tr:last-child td { border-bottom: none; }
+        .contrib-positive { color: #1e8449; font-weight: 600; }
+        .contrib-negative { color: #c0392b; font-weight: 600; }
+
+        /* QC section */
+        .qc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
+        .qc-item { text-align: center; padding: 8px; border-radius: 6px; background: #f8f9fa; }
+        .qc-item .qc-label { font-size: 10px; color: #7f8c8d; text-transform: uppercase; letter-spacing: 0.5px; }
+        .qc-item .qc-value { font-size: 18px; font-weight: 700; margin-top: 2px; }
+        .qc-good { color: #1e8449; }
+        .qc-warn { color: #d4a017; }
+        .qc-bad { color: #c0392b; }
+
+        .warning-list { list-style: none; padding: 0; }
+        .warning-list li { padding: 4px 0; font-size: 12px; color: #b7950b; }
+        .warning-list li::before { content: "⚠ "; }
+
+        .outlier-tag { display: inline-block; background: #fdecea; color: #922b21; padding: 2px 6px; border-radius: 3px; font-size: 10px; font-weight: 600; margin: 1px; }
+
+        /* Hypothesis box */
+        .hypothesis-box { background: linear-gradient(135deg, #eef4fb, #e8f0fe); border: 1px solid #bbd4f0; border-radius: 8px; padding: 14px 16px; margin-top: 12px; }
+        .hypothesis-box .hyp-title { font-size: 12px; font-weight: 700; color: #1a5276; margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px; }
+        .hypothesis-box .hyp-text { font-size: 13px; color: #1a3c5e; line-height: 1.5; }
+
+        /* Summary scatter */
+        .plot-container { width: 100%; height: 450px; }
+
+        .legend-row { display: flex; gap: 20px; justify-content: center; flex-wrap: wrap; margin-top: 10px; font-size: 12px; color: #7f8c8d; }
+        .legend-dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; vertical-align: middle; margin-right: 4px; }
+
+        .export-section { display: flex; gap: 10px; flex-wrap: wrap; }
+
+        /* Comparison table for training data lookup */
+        .training-match { background: #fffbe6; border: 1px solid #f0e68c; border-radius: 6px; padding: 10px 14px; margin-top: 8px; font-size: 12px; }
+        .training-match strong { color: #856404; }
+
+        .bio-interp { font-size: 12px; color: #555; line-height: 1.6; margin-top: 8px; }
+        .bio-interp strong { color: #1a1a2e; }
+
+        /* Tabs for results */
+        .tab-bar { display: flex; gap: 0; border-bottom: 2px solid #e0e4e8; margin-bottom: 20px; }
+        .tab-btn { padding: 10px 20px; border: none; background: none; cursor: pointer; font-size: 13px; font-weight: 500; color: #7f8c8d; border-bottom: 2px solid transparent; margin-bottom: -2px; transition: all 0.2s; }
+        .tab-btn.active { color: #0f3460; border-bottom-color: #0f3460; font-weight: 700; }
+        .tab-btn:hover { color: #0f3460; }
+        .tab-panel { display: none; }
+        .tab-panel.active { display: block; }
+
+        .no-results { text-align: center; padding: 60px 20px; color: #aaa; }
+        .no-results .icon { font-size: 48px; margin-bottom: 12px; }
+
+        /* Protein Map Styles */
+        .protmap-layout { display: grid; grid-template-columns: 250px 1fr; gap: 20px; padding: 20px; }
+        @media (max-width: 1000px) { .protmap-layout { grid-template-columns: 1fr; } }
+
+        .protmap-controls { background: white; border-radius: 8px; border: 1px solid #e0e4e8; padding: 16px; }
+        .protmap-canvas { background: white; border-radius: 8px; border: 1px solid #e0e4e8; padding: 20px; overflow-y: auto; max-height: 800px; }
+
+        .control-group { margin-bottom: 16px; padding-bottom: 16px; border-bottom: 1px solid #f0f0f0; }
+        .control-group:last-child { border-bottom: none; }
+        .control-group-title { font-size: 11px; font-weight: 700; text-transform: uppercase; color: #7f8c8d; letter-spacing: 0.5px; margin-bottom: 8px; }
+
+        .control-checkbox { display: flex; align-items: center; gap: 6px; padding: 4px 0; font-size: 12px; cursor: pointer; }
+        .control-checkbox input { cursor: pointer; }
+        .control-checkbox-label { display: flex; align-items: center; gap: 4px; flex: 1; }
+        .color-swatch { width: 12px; height: 12px; border-radius: 2px; border: 1px solid #ccc; }
+
+        .btn-render { background: linear-gradient(135deg, #0f3460, #16213e); color: white; border: none; padding: 10px 20px; border-radius: 6px; cursor: pointer; font-size: 12px; font-weight: 600; width: 100%; margin-top: 12px; transition: all 0.2s; }
+        .btn-render:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(15,52,96,0.3); }
+        .btn-render:disabled { opacity: 0.6; cursor: not-allowed; }
+
+        .protein-topology { margin-bottom: 30px; }
+        .topology-label { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+        .topology-label-gene { font-weight: 700; font-size: 13px; }
+        .topology-label-id { font-size: 11px; color: #7f8c8d; font-family: monospace; }
+        .topology-label-fc { font-size: 11px; color: #0f3460; }
+
+        .comparison-chart { margin-top: 40px; }
+        .comparison-chart-title { font-size: 13px; font-weight: 700; margin-bottom: 16px; }
+
+        .select-all-checkbox { margin-bottom: 12px; padding-bottom: 12px; border-bottom: 2px solid #0f3460; }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="header-content">
+            <h1>BranchLoss Analyzer <span class="version-badge">v2</span></h1>
+            <div class="subtitle">
+                Predicting plasma membrane retention from intrinsic protein properties under loss of N-glycan branching.<br>
+                Enter UniProt IDs to identify which biochemical features make each protein sensitive or resistant to Kifunensine treatment.
+            </div>
+        </div>
+    </header>
+
+    <div class="container">
+        <!-- Input -->
+        <div class="section">
+            <div class="section-title">Enter UniProt IDs</div>
+            <div class="status-message" id="statusMessage"></div>
+            <textarea id="uniprotInput" placeholder="Enter UniProt IDs (one per line, comma-separated, or space-separated)&#10;Example: P06126, P29017, P11279, P13598"></textarea>
+            <div class="input-help">Paste UniProt accession IDs. The app fetches sequence + annotations from UniProt, computes all features, and runs both models. Try: P06126 (CD1A), P29017 (CD1C), P11279 (LAMP1)</div>
+            <div class="button-group">
+                <button class="btn-primary" id="predictBtn">
+                    <span>Predict &amp; Analyze</span>
+                    <div class="loading-spinner" id="spinner"></div>
+                </button>
+                <button class="btn-secondary" id="clearBtn">Clear</button>
+                <button class="btn-secondary" id="exportBtn" style="display:none;">Export CSV</button>
+            </div>
+        </div>
+
+        <!-- Results -->
+        <div id="resultsContainer" style="display:none;">
+            <div class="tab-bar">
+                <button class="tab-btn active" data-tab="cards">Detailed Analysis</button>
+                <button class="tab-btn" data-tab="scatter">Scatter Plot</button>
+                <button class="tab-btn" data-tab="summary">Summary Table</button>
+                <button class="tab-btn" data-tab="protmap">Protein Map</button>
+            </div>
+
+            <!-- Tab 1: Cards -->
+            <div class="tab-panel active" id="tab-cards">
+                <div id="proteinCards"></div>
+            </div>
+
+            <!-- Tab 2: Scatter -->
+            <div class="tab-panel" id="tab-scatter">
+                <div class="section">
+                    <div class="section-title">Prediction Context — Training Data + Your Proteins</div>
+                    <div class="plot-container" id="scatterPlot"></div>
+                    <div class="legend-row">
+                        <span><span class="legend-dot" style="background:#e74c3c;"></span> Training Down</span>
+                        <span><span class="legend-dot" style="background:#3498db;"></span> Training Unchanged</span>
+                        <span><span class="legend-dot" style="background:#f39c12;"></span> Your Predictions (star)</span>
+                        <span style="color:#bbb;">— y = x</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 3: Summary table -->
+            <div class="tab-panel" id="tab-summary">
+                <div class="section">
+                    <div class="section-title">Summary Table</div>
+                    <div style="overflow-x:auto;">
+                        <table class="driver-table" id="summaryTable" style="font-size:13px;">
+                            <thead><tr>
+                                <th>UniProt</th><th>Gene</th>
+                                <th>OLS log2FC</th><th>Hybrid log2FC</th>
+                                <th>Class (OLS)</th><th>Class (Hybrid)</th>
+                                <th>QC Score</th>
+                                <th>Top Driver</th><th>2nd Driver</th><th>3rd Driver</th>
+                            </tr></thead>
+                            <tbody id="summaryBody"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tab 4: Protein Map -->
+            <div class="tab-panel" id="tab-protmap">
+                <div class="section">
+                    <div class="section-title">Protein Topology Map</div>
+                    <div class="protmap-layout">
+                        <div class="protmap-controls">
+                            <div class="control-group select-all-checkbox">
+                                <label class="control-checkbox">
+                                    <input type="checkbox" id="selectAllProteins">
+                                    <div class="control-checkbox-label"><strong>Select All</strong></div>
+                                </label>
+                            </div>
+
+                            <div class="control-group">
+                                <div class="control-group-title">Proteins</div>
+                                <div id="proteinCheckboxes"></div>
+                            </div>
+
+                            <div class="control-group">
+                                <div class="control-group-title">Feature Overlays</div>
+                                <label class="control-checkbox">
+                                    <input type="checkbox" id="showGlycan" checked>
+                                    <div class="control-checkbox-label">
+                                        <span class="color-swatch" style="background:#e74c3c;"></span>
+                                        N-glycan sites
+                                    </div>
+                                </label>
+                                <label class="control-checkbox">
+                                    <input type="checkbox" id="showSequons" checked>
+                                    <div class="control-checkbox-label">
+                                        <span class="color-swatch" style="background:#3498db;"></span>
+                                        NxST sequons
+                                    </div>
+                                </label>
+                                <label class="control-checkbox">
+                                    <input type="checkbox" id="showGlycanClusters" checked>
+                                    <div class="control-checkbox-label">
+                                        <span class="color-swatch" style="background:repeating-linear-gradient(45deg, #ff8c00, #ff8c00 2px, #ffb347 2px, #ffb347 4px); border:1px solid #e67e22;"></span>
+                                        Glycan clusters
+                                    </div>
+                                </label>
+                                <label class="control-checkbox">
+                                    <input type="checkbox" id="showDistalBoundary" checked>
+                                    <div class="control-checkbox-label">
+                                        <span class="color-swatch" style="border: 2px dashed #95a5a6;"></span>
+                                        Distal boundary
+                                    </div>
+                                </label>
+                                <label class="control-checkbox">
+                                    <input type="checkbox" id="showPhospho" checked>
+                                    <div class="control-checkbox-label">
+                                        <span class="color-swatch" style="background:#8e44ad;"></span>
+                                        Phospho sites
+                                    </div>
+                                </label>
+                                <label class="control-checkbox">
+                                    <input type="checkbox" id="showDileucine" checked>
+                                    <div class="control-checkbox-label">
+                                        <span class="color-swatch" style="background:#27ae60;"></span>
+                                        Dileucine motifs
+                                    </div>
+                                </label>
+                                <label class="control-checkbox">
+                                    <input type="checkbox" id="showCTLys" checked>
+                                    <div class="control-checkbox-label">
+                                        <span class="color-swatch" style="background:#f1c40f;"></span>
+                                        CT Lysines
+                                    </div>
+                                </label>
+                                <label class="control-checkbox">
+                                    <input type="checkbox" id="showDisorder">
+                                    <div class="control-checkbox-label">
+                                        <span class="color-swatch" style="background:linear-gradient(90deg, #2ecc71, #e74c3c);"></span>
+                                        Disorder propensity
+                                    </div>
+                                </label>
+                            </div>
+
+                            <div class="control-group">
+                                <div class="control-group-title">Scale</div>
+                                <label class="control-checkbox">
+                                    <input type="radio" name="scaleMode" value="absolute" checked>
+                                    <div class="control-checkbox-label">Absolute scale</div>
+                                </label>
+                                <label class="control-checkbox">
+                                    <input type="radio" name="scaleMode" value="normalized">
+                                    <div class="control-checkbox-label">Normalized</div>
+                                </label>
+                            </div>
+
+                            <button class="btn-render" id="renderProtmapBtn">Render Map</button>
+                        </div>
+
+                        <div class="protmap-canvas" id="protmapCanvas"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Empty state -->
+        <div id="emptyState" class="no-results">
+            <div class="icon">🔬</div>
+            <div>Enter UniProt IDs above to predict KIF response and analyze biological drivers.</div>
+        </div>
+    </div>
+
+    <script>
+    // ============================================================
+    // CONSTANTS
+    // ============================================================
+    const HYDROPATHY = { 'A':1.8,'R':-4.5,'N':-3.5,'D':-3.5,'C':2.5,'Q':-3.5,'E':-3.5,'G':-0.4,'H':-3.2,'I':4.5,'L':3.8,'K':-3.9,'M':1.9,'F':2.8,'P':-1.6,'S':-0.8,'T':-0.7,'W':-0.9,'Y':-1.3,'V':4.2 };
+    const DISORDER_PROMOTING = new Set(['A','R','G','Q','S','P','E','K']);
+    const ORDER_PROMOTING = new Set(['W','C','F','I','Y','V','L','N']);
+    const ECD_HYDROPHOBIC = new Set(['V','I','L','M','F','W','A','P']);
+    const POP_MIN_GRAVY_FULL = -0.889908;
+    const POP_MIN_ECD_GRAVY = -1.288235;
+
+    const FEATURE_DESC = {
+        'int_glyc_seq_density_distal_x_GRAVY_full': 'Distal glycan density × hydrophobicity',
+        'int_glyc_seq_density_distal_x_CT_Lys_count': 'Distal glycan density × CT lysine count',
+        'CT_phospho_density': 'CT phosphorylatable residue density',
+        'CT_Pro_density': 'CT proline density',
+        'phospho_in_CT': 'Annotated phospho sites in CT',
+        'ann_cluster_x_distal': 'Glycan clustering × distal density',
+        'int_CT_Lys_count_x_glyc_seq_pairs_lt50': 'CT lysines × nearby sequon pairs',
+        'Dileucine_motifs': 'Dileucine endocytic motifs',
+        'sq_glyc_seq_pairs_lt30': 'Close sequon pairs (<30aa)²',
+        'int_CT_phospho_sites_x_CT_Ser_count': 'CT phospho-sites × CT serines',
+        'CT_disorder': 'CT disorder propensity',
+        'NxT_count': 'NxT sequon count (efficient glycosylation)',
+        'disorder_full': 'Overall protein disorder',
+        'sq_ECD_disorder': 'ECD disorder²',
+        'TM_Leu_pct': 'TM leucine %',
+        'int_glycan_dens_x_hydrophob_x_CT_Ser_count': 'Glycan dens × hydrophobicity × CT serines',
+        'ECD_W_pct': 'ECD tryptophan %',
+        'glyc_ann_largest_cluster': 'Largest glycan cluster',
+        'CT_Lys_density': 'CT lysine density',
+        'TM_GRAVY': 'TM hydrophobicity',
+        'int_glyc_seq_density_distal_x_glyc_seq_mean_spacing': 'Distal glycan density × mean spacing',
+        'sq_GRAVY_full': 'Overall hydrophobicity²',
+        'sq_glyc_seq_largest_cluster': 'Largest sequon cluster²',
+        'sq_CT_phospho_sites': 'CT phospho-sites²',
+        'glycan_occupancy': 'Glycan occupancy',
+        'ECD_GRAVY': 'ECD hydrophobicity',
+        'glyc_ann_density_distal': 'Annotated distal glycan density',
+    };
+
+    const FEATURE_BIO = {
+        'int_glyc_seq_density_distal_x_GRAVY_full': 'How distal N-glycan density interacts with overall protein hydrophobicity to influence galectin lattice engagement',
+        'int_glyc_seq_density_distal_x_CT_Lys_count': 'Cross-talk between distal glycosylation and cytoplasmic ubiquitination/signaling potential',
+        'CT_phospho_density': 'Density of phosphorylatable residues (S/T/Y) in the cytoplasmic tail — higher values reflect greater signaling capacity',
+        'CT_Pro_density': 'Proline content in CT affects backbone rigidity and protein-protein interaction motifs',
+        'phospho_in_CT': 'Known phosphorylation sites regulate endocytic sorting and adaptor protein binding',
+        'ann_cluster_x_distal': 'Spatial clustering of annotated glycans in the distal ECD — clusters enhance multivalent galectin binding',
+        'int_CT_Lys_count_x_glyc_seq_pairs_lt50': 'Ubiquitination potential coupled with glycan spacing — links intracellular sorting to extracellular lattice',
+        'Dileucine_motifs': 'Endocytic sorting signals (LL and [DE]xxxL[LI]) that promote clathrin-mediated internalization',
+        'sq_glyc_seq_pairs_lt30': 'Tightly-clustered sequons create strong galectin binding platforms (nonlinear effect)',
+        'int_CT_phospho_sites_x_CT_Ser_count': 'Combined phosphorylation substrate availability in the cytoplasmic tail',
+        'CT_disorder': 'Intrinsic disorder in CT affects accessibility to sorting machinery and signaling adaptors',
+        'NxT_count': 'NxT sequons are glycosylated more efficiently than NxS, directly increasing galectin ligands',
+        'disorder_full': 'Overall structural disorder of the mature protein — affects compactness and accessibility',
+        'sq_ECD_disorder': 'ECD disorder influences glycan presentation geometry (nonlinear)',
+        'TM_Leu_pct': 'TM leucine affects helix stability and potential lipid raft partitioning',
+        'int_glycan_dens_x_hydrophob_x_CT_Ser_count': 'Three-way interplay: glycan density, hydrophobicity, and CT serine-based regulation',
+        'ECD_W_pct': 'Tryptophan in ECD can participate in carbohydrate-aromatic stacking interactions',
+        'glyc_ann_largest_cluster': 'The largest cluster of annotated N-glycans — bigger clusters = stronger lattice nucleation',
+        'CT_Lys_density': 'Lysine density in CT relates to ubiquitination and charge-based membrane interactions',
+        'TM_GRAVY': 'TM hydrophobicity affects membrane anchoring stability',
+        'int_glyc_seq_density_distal_x_glyc_seq_mean_spacing': 'How distal glycan density combines with overall glycan spacing to affect lattice formation',
+        'sq_GRAVY_full': 'Nonlinear effect of overall hydrophobicity on membrane interaction',
+        'sq_glyc_seq_largest_cluster': 'Nonlinear impact of the largest sequon cluster on galectin binding avidity',
+        'sq_CT_phospho_sites': 'Nonlinear effect of phosphorylatable residues — diminishing returns at high counts',
+        'glycan_occupancy': 'Fraction of NxST sequons actually glycosylated — reflects biosynthetic efficiency',
+        'ECD_GRAVY': 'ECD hydrophobicity influences folding, aggregation, and galectin accessibility',
+        'glyc_ann_density_distal': 'Density of annotated glycans in the distal half of ECD, farthest from membrane',
+    };
+
+    const HYBRID_CONFIG = {
+        y_mean: -0.29994307,
+        features: [
+            {n:"int_glyc_seq_density_distal_x_GRAVY_full",b:-0.10305075,m:0.01340282,s:0.01399011},
+            {n:"int_glyc_seq_density_distal_x_CT_Lys_count",b:0.21511375,m:0.05628228,s:0.05840868},
+            {n:"CT_phospho_density",b:0.12408543,m:4.2601784,s:0.57993209},
+            {n:"CT_Pro_density",b:0.0998961,m:2.48729391,s:1.24488397},
+            {n:"phospho_in_CT",b:-0.11116022,m:1.30293215,s:1.16341974},
+            {n:"ann_cluster_x_distal",b:0.13113616,m:0.06614246,s:0.20676417},
+            {n:"int_CT_Lys_count_x_glyc_seq_pairs_lt50",b:-0.31666106,m:4.47364816,s:5.09204081},
+            {n:"Dileucine_motifs",b:0.19986103,m:0.7866476,s:0.99756178},
+            {n:"sq_glyc_seq_pairs_lt30",b:0.29698166,m:2.76152662,s:4.1849083},
+            {n:"int_CT_phospho_sites_x_CT_Ser_count",b:0.13142982,m:16.59714451,s:11.56430121},
+            {n:"CT_disorder",b:-0.1461183,m:-0.5994457,s:0.19392218},
+            {n:"NxT_count",b:0.0953135,m:1.83571663,s:0.98948296},
+            {n:"disorder_full",b:0.15180526,m:-0.79474984,s:0.11868037},
+            {n:"sq_ECD_disorder",b:0.07583669,m:0.65857116,s:0.22086911},
+            {n:"TM_Leu_pct",b:-0.09690839,m:4.34612355,s:0.8734892},
+            {n:"int_glycan_dens_x_hydrophob_x_CT_Ser_count",b:0.16479507,m:1.21919033,s:0.88617047},
+            {n:"ECD_W_pct",b:-0.10409428,m:1.24362959,s:0.58081585},
+            {n:"glyc_ann_largest_cluster",b:-0.0118861,m:1.61170192,s:0.72621407},
+            {n:"CT_Lys_density",b:0.0797459,m:2.90357285,s:0.95054851},
+            {n:"TM_GRAVY",b:0.06016389,m:1.34353124,s:0.24023649},
+            {n:"int_glyc_seq_density_distal_x_glyc_seq_mean_spacing",b:-0.35523636,m:0.11931412,s:0.11346218},
+            {n:"sq_GRAVY_full",b:-0.16998165,m:0.38693251,s:0.17184036},
+            {n:"sq_glyc_seq_largest_cluster",b:-0.24720339,m:2.68973802,s:1.88865238},
+            {n:"sq_CT_phospho_sites",b:-0.38456009,m:20.5961413,s:13.20280869},
+            {n:"glycan_occupancy",b:-0.11071476,m:0.97564198,s:0.5715596},
+            {n:"ECD_GRAVY",b:0.09764091,m:0.89906819,s:0.19686104},
+            {n:"glyc_ann_density_distal",b:0.089722,m:0.02806208,s:0.05193152}
+        ]
+    };
+
+    const OLS_CONFIG = {
+        intercept: -0.1136,
+        features: [
+            {n:"int_glyc_seq_density_distal_x_GRAVY_full",b:-31.602844},
+            {n:"int_glyc_seq_density_distal_x_CT_Lys_count",b:2.829958},
+            {n:"CT_phospho_density",b:0.188525},
+            {n:"CT_Pro_density",b:0.07679},
+            {n:"phospho_in_CT",b:-0.090676},
+            {n:"ann_cluster_x_distal",b:0.963804},
+            {n:"int_CT_Lys_count_x_glyc_seq_pairs_lt50",b:-0.070969},
+            {n:"Dileucine_motifs",b:0.219665},
+            {n:"sq_glyc_seq_pairs_lt30",b:0.057098},
+            {n:"int_CT_phospho_sites_x_CT_Ser_count",b:-0.016859},
+            {n:"CT_disorder",b:-0.633057},
+            {n:"NxT_count",b:0.094185},
+            {n:"disorder_full",b:1.608831},
+            {n:"sq_ECD_disorder",b:0.554221},
+            {n:"TM_Leu_pct",b:-0.121961},
+            {n:"int_glycan_dens_x_hydrophob_x_CT_Ser_count",b:0.177747},
+            {n:"ECD_W_pct",b:-0.144854},
+            {n:"glyc_ann_largest_cluster",b:-0.205092},
+            {n:"CT_Lys_density",b:0.111265},
+            {n:"TM_GRAVY",b:0.199455}
+        ]
+    };
+
+    const TRAINING_DATA = [
+        {i:"P15260",g:"IFNGR1",l:-0.4152,p:-0.419,c:"Down"},{i:"P05556",g:"ITGB1",l:-0.1697,p:-0.1644,c:"Unchanged"},
+        {i:"P04921",g:"GYPC",l:-0.1538,p:-0.1596,c:"Unchanged"},{i:"Q14114",g:"LRP8",l:-0.2065,p:-0.2123,c:"Unchanged"},
+        {i:"P11279",g:"LAMP1",l:-1.1039,p:-1.111,c:"Down"},{i:"Q9Y3P8",g:"SIT1",l:-1.8653,p:-1.8571,c:"Down"},
+        {i:"P04843",g:"RPN1",l:0.1371,p:0.1286,c:"Unchanged"},{i:"P16150",g:"SPN",l:0.0832,p:0.0742,c:"Unchanged"},
+        {i:"Q14118",g:"DAG1",l:-0.0986,p:-0.1088,c:"Unchanged"},{i:"O00478",g:"BTN3A3",l:0.1966,p:0.207,c:"Unchanged"},
+        {i:"P06127",g:"CD5",l:-0.2974,p:-0.2811,c:"Unchanged"},{i:"Q14242",g:"SELPLG",l:0.123,p:0.1049,c:"Unchanged"},
+        {i:"P98155",g:"VLDLR",l:-0.1121,p:-0.1316,c:"Unchanged"},{i:"P09693",g:"CD3G",l:-0.1093,p:-0.087,c:"Unchanged"},
+        {i:"Q7KYR7",g:"BTN2A1",l:-0.0872,p:-0.1097,c:"Unchanged"},{i:"Q12866",g:"MERTK",l:-0.5762,p:-0.5536,c:"Down"},
+        {i:"P13612",g:"ITGA4",l:-0.3108,p:-0.338,c:"Unchanged"},{i:"Q68D85",g:"NCR3LG1",l:-0.2848,p:-0.257,c:"Unchanged"},
+        {i:"P19022",g:"CDH2",l:0.0103,p:0.0401,c:"Unchanged"},{i:"P46531",g:"NOTCH1",l:-0.2862,p:-0.3165,c:"Unchanged"},
+        {i:"Q96DU3",g:"SLAMF6",l:-0.4549,p:-0.488,c:"Down"},{i:"P06126",g:"CD1A",l:-2.1148,p:-2.0811,c:"Down"},
+        {i:"Q14517",g:"FAT1",l:-0.4342,p:-0.3977,c:"Down"},{i:"P01889",g:"HLA-B",l:-0.1649,p:-0.203,c:"Unchanged"},
+        {i:"P08069",g:"IGF1R",l:-0.2385,p:-0.2806,c:"Unchanged"},{i:"P16284",g:"PECAM1",l:-0.3483,p:-0.3031,c:"Down"},
+        {i:"Q92542",g:"NCSTN",l:-0.0263,p:-0.0745,c:"Unchanged"},{i:"Q9Y3B3",g:"TMED7",l:-0.1355,p:-0.1848,c:"Unchanged"},
+        {i:"Q5VU97",g:"CACHD1",l:-0.311,p:-0.2583,c:"Unchanged"},{i:"Q6GTX8",g:"LAIR1",l:-0.2827,p:-0.2299,c:"Unchanged"},
+        {i:"P15529",g:"CD46",l:-0.4111,p:-0.3549,c:"Down"},{i:"Q92729",g:"PTPRU",l:-0.5863,p:-0.528,c:"Down"},
+        {i:"P06213",g:"INSR",l:0.1198,p:0.0614,c:"Unchanged"},{i:"P29017",g:"CD1C",l:-0.9231,p:-0.9829,c:"Down"},
+        {i:"Q13586",g:"STIM1",l:-0.1414,p:-0.2021,c:"Unchanged"},{i:"O00481",g:"BTN3A1",l:0.0683,p:0.0042,c:"Unchanged"},
+        {i:"P29323",g:"EPHB2",l:0.0167,p:0.0815,c:"Unchanged"},{i:"P17181",g:"IFNAR1",l:-0.3387,p:-0.2655,c:"Down"},
+        {i:"Q969P0",g:"IGSF8",l:0.0783,p:0.0047,c:"Unchanged"},{i:"P10747",g:"CD28",l:-0.6398,p:-0.5633,c:"Down"},
+        {i:"O14672",g:"ADAM10",l:0.022,p:-0.0596,c:"Unchanged"},{i:"Q8IUW5",g:"RELL1",l:-0.0059,p:-0.0998,c:"Unchanged"},
+        {i:"Q13332",g:"PTPRS",l:0.0623,p:0.157,c:"Unchanged"},{i:"P05106",g:"ITGB3",l:0.2386,p:0.1429,c:"Unchanged"},
+        {i:"O75882",g:"ATRN",l:-0.0233,p:0.0739,c:"Unchanged"},{i:"Q9BX67",g:"JAM3",l:0.0803,p:-0.0171,c:"Unchanged"},
+        {i:"Q9NPH3",g:"IL1RAP",l:-0.1979,p:-0.2966,c:"Unchanged"},{i:"P10321",g:"HLA-C",l:-0.272,p:-0.3719,c:"Unchanged"},
+        {i:"P25445",g:"FAS",l:-0.3579,p:-0.2566,c:"Down"},{i:"P08575",g:"PTPRC",l:0.0564,p:-0.0464,c:"Unchanged"},
+        {i:"P15151",g:"PVR",l:-0.2591,p:-0.1473,c:"Unchanged"},{i:"P78310",g:"CXADR",l:0.0203,p:-0.1042,c:"Unchanged"},
+        {i:"Q6UWL6",g:"KIRREL2",l:-0.545,p:-0.4187,c:"Down"},{i:"P04439",g:"HLA-A",l:-0.3901,p:-0.5234,c:"Down"},
+        {i:"Q92859",g:"NEO1",l:-0.203,p:-0.0662,c:"Unchanged"},{i:"Q9UIB8",g:"CD84",l:-0.5177,p:-0.6553,c:"Down"},
+        {i:"Q9P0K1",g:"ADAM22",l:0.1021,p:-0.0394,c:"Unchanged"},{i:"P17301",g:"ITGA2",l:-0.3736,p:-0.2308,c:"Down"},
+        {i:"Q04721",g:"NOTCH2",l:0.1129,p:-0.0342,c:"Unchanged"},{i:"Q96J84",g:"KIRREL1",l:-0.4709,p:-0.3174,c:"Down"},
+        {i:"P36894",g:"BMPR1A",l:0.0077,p:0.1645,c:"Unchanged"},{i:"P31785",g:"IL2RG",l:-0.8479,p:-0.6753,c:"Down"},
+        {i:"Q96F46",g:"IL17RA",l:-0.2264,p:-0.4048,c:"Unchanged"},{i:"P23229",g:"ITGA6",l:-0.4391,p:-0.2596,c:"Down"},
+        {i:"P01730",g:"CD4",l:-0.4809,p:-0.2981,c:"Down"},{i:"Q9P1W8",g:"SIRPG",l:-0.8737,p:-0.6829,c:"Down"},
+        {i:"Q15762",g:"CD226",l:-0.7096,p:-0.5179,c:"Down"},{i:"Q92854",g:"SEMA4D",l:-0.103,p:-0.2987,c:"Unchanged"},
+        {i:"P17693",g:"HLA-G",l:-0.4113,p:-0.2143,c:"Down"},{i:"P48551",g:"IFNAR2",l:-0.4927,p:-0.2938,c:"Down"},
+        {i:"Q6PCB8",g:"EMB",l:-0.4306,p:-0.2306,c:"Down"},{i:"P29016",g:"CD1B",l:-1.2696,p:-1.0631,c:"Down"},
+        {i:"P26010",g:"ITGB7",l:0.2155,p:-0.0163,c:"Unchanged"},{i:"P09564",g:"CD7",l:0.1212,p:-0.1123,c:"Unchanged"},
+        {i:"O75054",g:"IGSF3",l:0.1578,p:0.3918,c:"Unchanged"},{i:"P06729",g:"CD2",l:-0.1951,p:0.0436,c:"Unchanged"},
+        {i:"Q13740",g:"ALCAM",l:-0.6917,p:-0.4483,c:"Down"},{i:"O75581",g:"LRP6",l:-0.1359,p:-0.3846,c:"Unchanged"},
+        {i:"Q9NPF0",g:"CD320",l:-0.167,p:0.0971,c:"Unchanged"},{i:"Q9UIW2",g:"PLXNA1",l:-0.1579,p:-0.4252,c:"Unchanged"},
+        {i:"Q99795",g:"GPA33",l:0.2312,p:-0.0402,c:"Unchanged"},{i:"Q99523",g:"SORT1",l:-0.4131,p:-0.1411,c:"Down"},
+        {i:"P10586",g:"PTPRF",l:0.1637,p:-0.1098,c:"Unchanged"},{i:"Q13308",g:"PTK7",l:-0.14,p:-0.4174,c:"Unchanged"},
+        {i:"Q9Y624",g:"F11R",l:0.0545,p:-0.2411,c:"Unchanged"},{i:"Q04771",g:"ACVR1",l:-0.0567,p:-0.3529,c:"Unchanged"},
+        {i:"P08648",g:"ITGA5",l:0.0654,p:-0.2335,c:"Unchanged"},{i:"P98172",g:"EFNB1",l:-0.0797,p:0.2207,c:"Unchanged"},
+        {i:"Q9Y639",g:"NPTN",l:0.0634,p:-0.2383,c:"Unchanged"},{i:"Q96PD2",g:"DCBLD2",l:-0.7127,p:-0.4028,c:"Down"},
+        {i:"Q08334",g:"IL10RB",l:0.2129,p:-0.1001,c:"Unchanged"},{i:"Q92692",g:"NECTIN2",l:-0.3751,p:-0.0601,c:"Down"},
+        {i:"P15813",g:"CD1D",l:-1.2268,p:-0.9096,c:"Down"},{i:"Q15223",g:"NECTIN1",l:-0.2453,p:-0.5697,c:"Unchanged"},
+        {i:"O95297",g:"MPZL1",l:-0.6188,p:-0.2715,c:"Down"},{i:"P13747",g:"HLA-E",l:0.065,p:-0.2937,c:"Unchanged"},
+        {i:"Q8NFZ8",g:"CADM4",l:-0.1942,p:-0.5798,c:"Unchanged"},{i:"P04234",g:"CD3D",l:-0.3021,p:-0.6916,c:"Unchanged"},
+        {i:"P32942",g:"ICAM3",l:0.1414,p:-0.2483,c:"Unchanged"},{i:"A8MVW0",g:"FAM171A2",l:0.1191,p:-0.2744,c:"Unchanged"},
+        {i:"P35613",g:"BSG",l:0.2143,p:-0.1817,c:"Unchanged"},{i:"Q15262",g:"PTPRK",l:-0.9964,p:-0.5882,c:"Down"},
+        {i:"P14151",g:"SELL",l:-1.0588,p:-0.6491,c:"Down"},{i:"P11362",g:"FGFR1",l:-0.738,p:-0.3165,c:"Down"},
+        {i:"Q14126",g:"DSG2",l:-0.5797,p:-0.1359,c:"Down"},{i:"P28908",g:"TNFRSF8",l:-0.5987,p:-0.1461,c:"Down"},
+        {i:"P19256",g:"CD58",l:-0.1605,p:-0.6227,c:"Unchanged"},{i:"P13598",g:"ICAM2",l:-1.9811,p:-1.5151,c:"Down"},
+        {i:"Q8NC67",g:"NETO2",l:-0.534,p:-0.0654,c:"Down"},{i:"P29320",g:"EPHA3",l:0.0299,p:-0.4727,c:"Unchanged"},
+        {i:"P11717",g:"IGF2R",l:-1.1696,p:-0.6332,c:"Down"},{i:"Q9NPR2",g:"SEMA4B",l:0.0672,p:-0.5812,c:"Unchanged"}
+    ];
+
+    // Build training lookup
+    const TRAINING_LOOKUP = {};
+    TRAINING_DATA.forEach(d => { TRAINING_LOOKUP[d.i] = d; });
+
+    // ============================================================
+    // UTILITY
+    // ============================================================
+    function getGRAVY(seq) { if (!seq||!seq.length) return 0; let s=0; for(let a of seq) s+=(HYDROPATHY[a]||0); return s/seq.length; }
+    function computeDisorder(seq) { if(!seq||!seq.length)return 0.5; let d=0,o=0; for(let a of seq){if(DISORDER_PROMOTING.has(a))d++;if(ORDER_PROMOTING.has(a))o++;} return d+o===0?0.5:d/(d+o); }
+    function log2T(v,pMin) { if(pMin>0) return v>0?Math.log2(v):0; if(pMin===0) return v>=0?Math.log2(v+1):0; return Math.log2(v+Math.abs(pMin)+1); }
+
+    function parseInput(text) { return text.split(/[\n,;\s]+/).map(s=>s.trim().toUpperCase()).filter(s=>s.length>0&&/^[A-Z0-9]+$/.test(s)); }
+    function classify(v) { return v < -0.263 ? 'Down' : 'Unchanged'; }
+
+    // ============================================================
+    // UNIPROT FETCH
+    // ============================================================
+    async function fetchUniprot(id) {
+        const resp = await fetch(`https://rest.uniprot.org/uniprotkb/${id}.json`);
+        if (!resp.ok) throw new Error(`UniProt ${id}: HTTP ${resp.status}`);
+        const json = await resp.json();
+        const warnings = [];
+
+        const seq = (json.sequence?.value || '').toUpperCase();
+        const gene = json.genes?.[0]?.geneName?.value || json.genes?.[0]?.orderedLocusNames?.[0]?.value || id;
+        const features = json.features || [];
+
+        let sp_end = 0;
+        const sig = features.find(f => f.type === 'Signal');
+        if (sig) { sp_end = sig.location?.end?.value || 0; }
+        else { warnings.push('No signal peptide annotated'); }
+
+        let tm_start = 0, tm_end = 0;
+        const tm = features.find(f => f.type === 'Transmembrane');
+        if (tm) { tm_start = tm.location?.start?.value || 0; tm_end = tm.location?.end?.value || 0; }
+        else { warnings.push('No transmembrane domain annotated'); }
+
+        const glyc_sites = features.filter(f => f.type === 'Glycosylation' && (f.description||'').includes('N-linked'))
+            .map(f => f.location?.start?.value || f.location?.position?.value || 0).filter(v => v > 0);
+
+        const all_phospho = features.filter(f => f.type === 'Modified residue' && (f.description||'').includes('Phospho'))
+            .map(f => f.location?.start?.value || f.location?.position?.value || 0).filter(v => v > 0);
+
+        const phospho_ct = all_phospho.filter(p => p > tm_end);
+
+        const disulfide_count = features.filter(f => f.type === 'Disulfide bond').length;
+
+        return { id, gene, sequence: seq, signal_peptide_end: sp_end, tm_start, tm_end, n_glycan_sites: glyc_sites, phospho_annotations: phospho_ct, all_phospho_sites: all_phospho, disulfide_count, warnings };
+    }
+
+    // ============================================================
+    // FEATURE COMPUTATION
+    // ============================================================
+    function computeFeatures(data) {
+        const seq = data.sequence;
+        const mature = seq.slice(data.signal_peptide_end || 0);
+        const tm_s = data.tm_start || 0, tm_e = data.tm_end || seq.length;
+        const sp_end = data.signal_peptide_end || 0;
+        const ecd_s = sp_end + 1;
+        const tm = seq.slice(tm_s - 1, tm_e);
+        const ecd = seq.slice(ecd_s - 1, tm_s - 1);
+        const ct = seq.slice(tm_e);
+        const raw = {}, log2 = {};
+        raw._sequence = seq; // store for protein map visualization
+
+        // Basic counts
+        const ct_s = (ct.match(/S/g)||[]).length;
+        const ct_t = (ct.match(/T/g)||[]).length;
+        const ct_y = (ct.match(/Y/g)||[]).length;
+        const ct_phospho = ct_s + ct_t + ct_y;
+        const ct_k = (ct.match(/K/g)||[]).length;
+
+        raw.CT_phospho_sites = ct_phospho;
+        raw.CT_phospho_density = ct.length>0?(ct_phospho/ct.length)*100:0;
+        raw.CT_Pro_density = ct.length>0?((ct.match(/P/g)||[]).length/ct.length)*100:0;
+        raw.phospho_in_CT = data.phospho_annotations?data.phospho_annotations.length:0;
+        raw.CT_disorder = computeDisorder(ct);
+        raw.NxT_count = (ecd.match(/N[^P]T/g)||[]).length;
+        raw.disorder_full = computeDisorder(mature);
+        raw.ECD_disorder = computeDisorder(ecd);
+        raw.TM_Leu_pct = tm.length>0?((tm.match(/L/g)||[]).length/tm.length)*100:0;
+        raw.ECD_W_pct = ecd.length>0?((ecd.match(/W/g)||[]).length/ecd.length)*100:0;
+        raw.CT_Lys_density = ct.length>0?(ct_k/ct.length)*100:0;
+        raw.CT_Lys_count = ct_k;
+        raw.TM_GRAVY = getGRAVY(tm);
+        raw.ECD_GRAVY = getGRAVY(ecd);
+        raw.GRAVY_full = getGRAVY(mature);
+        const dileucine_ll = (ct.match(/LL/g)||[]).length;
+        const dileucine_de = (ct.match(/[DE]...L[LI]/g)||[]).length;
+        raw.Dileucine_motifs = dileucine_ll + dileucine_de;
+        raw.N_glycan_count = data.n_glycan_sites?data.n_glycan_sites.length:0;
+        const nxst = (mature.match(/N[^P][ST]/g)||[]).length;
+        raw.glycan_occupancy = nxst>0?raw.N_glycan_count/nxst:0;
+        raw.N_glycan_density = mature.length>0?raw.N_glycan_count/mature.length:0;
+        let ecd_hydro = 0; for(let a of ecd) if(ECD_HYDROPHOBIC.has(a)) ecd_hydro++;
+        raw.ECD_hydrophobic_pct = ecd.length>0?(ecd_hydro/ecd.length)*100:0;
+        raw.glycan_dens_x_hydrophob = raw.N_glycan_density * raw.ECD_hydrophobic_pct;
+        raw.CT_Ser_count = ct_s;
+        raw.CT_length = ct.length;
+        raw.ECD_length = ecd.length;
+        raw.TM_length = tm.length;
+        raw.mature_length = mature.length;
+
+        // Glycan spacing
+        function largestCluster(positions) {
+            if(!positions.length) return 0;
+            const s=[...positions].sort((a,b)=>a-b);
+            const cl=[[s[0]]];
+            for(let i=1;i<s.length;i++) { if(s[i]-cl[cl.length-1][cl[cl.length-1].length-1]<=30) cl[cl.length-1].push(s[i]); else cl.push([s[i]]); }
+            return Math.max(...cl.map(c=>c.length));
+        }
+        function countPairs(positions,thr) { let c=0; for(let i=0;i<positions.length;i++) for(let j=i+1;j<positions.length;j++) if(Math.abs(positions[j]-positions[i])<=thr) c++; return c; }
+        function getClusters(positions) {
+            if(!positions.length) return [];
+            const s=[...positions].sort((a,b)=>a-b);
+            const cl=[[s[0]]];
+            for(let i=1;i<s.length;i++) { if(s[i]-cl[cl.length-1][cl[cl.length-1].length-1]<=30) cl[cl.length-1].push(s[i]); else cl.push([s[i]]); }
+            return cl.map(c => [c[0], c[c.length-1]]);
+        }
+
+        const glyc_dists = data.n_glycan_sites?data.n_glycan_sites.map(p=>tm_s-p).sort((a,b)=>a-b):[];
+        raw.glyc_ann_largest_cluster = glyc_dists.length>0?largestCluster(glyc_dists):0;
+        const half = Math.floor(ecd.length/2);
+        raw.glyc_ann_density_distal = glyc_dists.length>0?glyc_dists.filter(d=>d>ecd.length/2).length/Math.max(1,ecd.length-half):0;
+        raw.glyc_ann_density_proximal = glyc_dists.length>0?glyc_dists.filter(d=>d<=ecd.length/2).length/Math.max(1,half):0;
+
+        const sequon_m = Array.from(ecd.matchAll(/N[^P][ST]/g));
+        const seq_dists = sequon_m.map(m=>ecd.length-m.index).sort((a,b)=>a-b);
+        raw.seq_mean_spacing = seq_dists.length>=2?seq_dists.slice(1).reduce((s,d,i)=>s+(d-seq_dists[i]),0)/(seq_dists.length-1):0;
+        raw.seq_pairs_lt30 = countPairs(seq_dists,30);
+        raw.seq_pairs_lt50 = countPairs(seq_dists,50);
+        raw.seq_largest_cluster = seq_dists.length>0?largestCluster(seq_dists):0;
+        raw.seq_density_distal = seq_dists.length>0?seq_dists.filter(d=>d>ecd.length/2).length/Math.max(1,ecd.length-half):0;
+        raw.n_sequons_ECD = sequon_m.length;
+
+        // Log2 transforms
+        log2.CT_disorder = log2T(raw.CT_disorder,1);
+        log2.disorder_full = log2T(raw.disorder_full,1);
+        log2.ECD_disorder = log2T(raw.ECD_disorder,1);
+        log2.TM_GRAVY = log2T(raw.TM_GRAVY,1);
+        log2.seq_mean_spacing = raw.seq_mean_spacing>0?log2T(raw.seq_mean_spacing,1):0;
+        log2.CT_phospho_density = log2T(raw.CT_phospho_density,0);
+        log2.CT_Pro_density = log2T(raw.CT_Pro_density,0);
+        log2.phospho_in_CT = log2T(raw.phospho_in_CT,0);
+        log2.NxT_count = log2T(raw.NxT_count,0);
+        log2.TM_Leu_pct = log2T(raw.TM_Leu_pct,0);
+        log2.ECD_W_pct = log2T(raw.ECD_W_pct,0);
+        log2.CT_Lys_density = log2T(raw.CT_Lys_density,0);
+        log2.CT_Lys_count = log2T(raw.CT_Lys_count,0);
+        log2.glycan_occupancy = log2T(raw.glycan_occupancy,0);
+        log2.ECD_GRAVY = log2T(raw.ECD_GRAVY,POP_MIN_ECD_GRAVY);
+        log2.N_glycan_density = log2T(raw.N_glycan_density,0);
+        log2.ECD_hydrophobic_pct = log2T(raw.ECD_hydrophobic_pct,0);
+        log2.glycan_dens_x_hydrophob = log2T(raw.glycan_dens_x_hydrophob,0);
+        log2.Dileucine_motifs = log2T(raw.Dileucine_motifs,0);
+        log2.CT_phospho_sites = log2T(raw.CT_phospho_sites,0);
+        log2.CT_Ser_count = log2T(raw.CT_Ser_count,0);
+        log2.GRAVY_full = log2T(raw.GRAVY_full,POP_MIN_GRAVY_FULL);
+        log2.glyc_ann_largest_cluster = log2T(raw.glyc_ann_largest_cluster,0);
+        log2.glyc_ann_density_distal = log2T(raw.glyc_ann_density_distal,0);
+        log2.seq_density_distal = log2T(raw.seq_density_distal,0);
+        log2.seq_pairs_lt30 = log2T(raw.seq_pairs_lt30,0);
+        log2.seq_pairs_lt50 = log2T(raw.seq_pairs_lt50,0);
+        log2.seq_largest_cluster = log2T(raw.seq_largest_cluster,0);
+
+        // Interactions
+        log2.int_glyc_seq_density_distal_x_GRAVY_full = log2.seq_density_distal * log2.GRAVY_full;
+        log2.int_glyc_seq_density_distal_x_CT_Lys_count = log2.seq_density_distal * log2.CT_Lys_count;
+        log2.int_CT_Lys_count_x_glyc_seq_pairs_lt50 = log2.CT_Lys_count * log2.seq_pairs_lt50;
+        log2.int_CT_phospho_sites_x_CT_Ser_count = log2.CT_phospho_sites * log2.CT_Ser_count;
+        log2.int_glycan_dens_x_hydrophob_x_CT_Ser_count = log2.glycan_dens_x_hydrophob * log2.CT_Ser_count;
+        log2.int_glyc_seq_density_distal_x_glyc_seq_mean_spacing = log2.seq_density_distal * log2.seq_mean_spacing;
+        log2.ann_cluster_x_distal = log2.glyc_ann_largest_cluster * log2.glyc_ann_density_distal;
+
+        // Quadratics
+        log2.sq_glyc_seq_pairs_lt30 = log2.seq_pairs_lt30**2;
+        log2.sq_ECD_disorder = log2.ECD_disorder**2;
+        log2.sq_GRAVY_full = log2.GRAVY_full**2;
+        log2.sq_glyc_seq_largest_cluster = log2.seq_largest_cluster**2;
+        log2.sq_CT_phospho_sites = log2.CT_phospho_sites**2;
+
+        // Positions data for protein map
+        const sequon_pos = Array.from(ecd.matchAll(/N[^P][ST]/g)).map(m => ecd_s + m.index);
+
+        const glycan_cluster_ann = getClusters(data.n_glycan_sites || []);
+        const glycan_cluster_seq = getClusters(sequon_pos.map(p => p));
+
+        const dileucine_pos = [];
+        let match;
+        const dileucine_ll_re = /LL/g;
+        while ((match = dileucine_ll_re.exec(ct)) !== null) {
+            dileucine_pos.push(tm_e + match.index + 1);
+        }
+        const dileucine_de_re = /[DE]...L[LI]/g;
+        while ((match = dileucine_de_re.exec(ct)) !== null) {
+            dileucine_pos.push(tm_e + match.index + 1);
+        }
+
+        const ct_lys_pos = [];
+        const ct_lys_re = /K/g;
+        while ((match = ct_lys_re.exec(ct)) !== null) {
+            ct_lys_pos.push(tm_e + match.index + 1);
+        }
+
+        const positions = {
+            seq_length: seq.length,
+            sp_end: sp_end,
+            tm_start: tm_s,
+            tm_end: tm_e,
+            ecd_start: ecd_s,
+            n_glycan_sites: data.n_glycan_sites || [],
+            sequon_positions: sequon_pos,
+            phospho_sites: data.all_phospho_sites || [],
+            dileucine_positions: dileucine_pos,
+            lysine_positions_ct: ct_lys_pos,
+            distal_boundary: ecd_s + Math.floor(ecd.length / 2),
+            glycan_clusters_ann: glycan_cluster_ann,
+            glycan_clusters_seq: glycan_cluster_seq
+        };
+
+        return { raw, log2, positions };
+    }
+
+    // ============================================================
+    // PREDICTION & CONTRIBUTION
+    // ============================================================
+    function predictOLS(log2) {
+        let pred = OLS_CONFIG.intercept;
+        const contribs = [];
+        for (let f of OLS_CONFIG.features) {
+            const v = log2[f.n]; const c = f.b * (v||0);
+            pred += c;
+            contribs.push({ name: f.n, value: v||0, beta: f.b, contribution: c });
+        }
+        contribs.sort((a,b) => Math.abs(b.contribution) - Math.abs(a.contribution));
+        return { prediction: pred, contribs, intercept: OLS_CONFIG.intercept };
+    }
+
+    function predictHybrid(log2) {
+        let pred = HYBRID_CONFIG.y_mean;
+        const contribs = [];
+        for (let f of HYBRID_CONFIG.features) {
+            const v = log2[f.n]||0;
+            const z = (v - f.m) / f.s;
+            const c = f.b * z;
+            pred += c;
+            contribs.push({ name: f.n, value: v, z_score: z, beta: f.b, contribution: c });
+        }
+        contribs.sort((a,b) => Math.abs(b.contribution) - Math.abs(a.contribution));
+        return { prediction: pred, contribs, y_mean: HYBRID_CONFIG.y_mean };
+    }
+
+    // ============================================================
+    // QC
+    // ============================================================
+    function computeQC(log2) {
+        let within2 = 0, total = 0;
+        const outliers = [];
+        for (let f of HYBRID_CONFIG.features) {
+            const v = log2[f.n]; if (v === undefined) continue;
+            total++;
+            const z = (v - f.m) / f.s;
+            if (Math.abs(z) < 2) within2++;
+            if (Math.abs(z) > 3) outliers.push({ name: f.n, z });
+        }
+        const score = total > 0 ? Math.round((within2/total)*100) : 0;
+        return { score, outliers, total, within2 };
+    }
+
+    // ============================================================
+    // PROTEIN MAP RENDERING
+    // ============================================================
+    function renderProteinMaps() {
+        const selectedIds = Array.from(document.querySelectorAll('#proteinCheckboxes input:checked')).map(cb => cb.value);
+        if (!selectedIds.length) {
+            document.getElementById('protmapCanvas').innerHTML = '<div style="padding: 20px; text-align: center; color: #999;">Select proteins to display</div>';
+            return;
+        }
+
+        const selected = allResults.filter(r => selectedIds.includes(r.id));
+        const scaleMode = document.querySelector('input[name="scaleMode"]:checked').value;
+
+        let maxLength = Math.max(...selected.map(r => r.positions.seq_length));
+        const pxPerAA = scaleMode === 'absolute' ? (600 / maxLength) : undefined;
+
+        let html = '';
+        const featureComparison = [];
+
+        for (const r of selected) {
+            const len = r.positions.seq_length;
+            const w = scaleMode === 'absolute' ? len * pxPerAA : 600;
+            const scale = w / len;
+
+            const svgId = `topo-${r.id}`;
+            html += `
+            <div class="protein-topology">
+                <div class="topology-label">
+                    <span class="topology-label-gene">${r.gene}</span>
+                    <span class="topology-label-id">${r.id}</span>
+                    <span class="topology-label-fc">(log2FC: ${r.hybrid.prediction.toFixed(3)})</span>
+                </div>
+                <div id="${svgId}" style="width: 100%; height: 120px; margin-bottom: 12px;"></div>
+            </div>
+            `;
+
+            // Build OLS contribution map for this protein
+            const olsContribMap = {id: r.id, gene: r.gene};
+            for (const c of r.ols.contribs) {
+                olsContribMap[c.name] = c.contribution;
+            }
+            featureComparison.push(olsContribMap);
+        }
+
+        const canvas = document.getElementById('protmapCanvas');
+        canvas.innerHTML = html;
+
+        // Draw each protein topology
+        for (const r of selected) {
+            const len = r.positions.seq_length;
+            const w = scaleMode === 'absolute' ? len * pxPerAA : 600;
+            const scale = w / len;
+            drawProteinTopology(`topo-${r.id}`, r, w, scale);
+        }
+
+        // Draw OLS contribution chart for selected proteins
+        if (selected.length >= 1) {
+            canvas.innerHTML += `
+                <div class="comparison-chart" style="margin-top: 40px;">
+                    <div style="display:flex; align-items:center; gap:16px; margin-bottom:12px;">
+                        <span style="font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:0.5px; color:#7f8c8d;">OLS Feature Contributions (all 20 features)</span>
+                        <label style="font-size:12px; display:flex; align-items:center; gap:4px; cursor:pointer;">
+                            <input type="checkbox" id="chartLogScale" onchange="redrawComparison()"> Log scale (see small values)
+                        </label>
+                    </div>
+                    <div id="comparisonChart"></div>
+                </div>`;
+            window._lastFeatureComparison = featureComparison;
+            drawComparisonChart(featureComparison);
+        }
+    }
+
+    function drawProteinTopology(containerId, result, width, scale) {
+        const pos = result.positions;
+        const showDisorderCheck = document.getElementById('showDisorder').checked;
+        const HEIGHT = showDisorderCheck ? 160 : 120;
+        const BAR_HEIGHT = 20;
+        const BAR_Y = 40;
+
+        const svg = d3.select(`#${containerId}`).append('svg')
+            .attr('width', width + 20)
+            .attr('height', HEIGHT);
+
+        const g = svg.append('g').attr('transform', 'translate(10, 0)');
+
+        // Domains
+        const sp_len = pos.sp_end;
+        const ecd_len = pos.tm_start - pos.sp_end;
+        const tm_len = pos.tm_end - pos.tm_start;
+        const ct_len = pos.seq_length - pos.tm_end;
+
+        const domains = [
+            { start: 0, end: sp_len, label: 'SP', color: '#bdc3c7', len: sp_len },
+            { start: sp_len, end: pos.tm_start, label: 'ECD', color: '#2980b9', len: ecd_len },
+            { start: pos.tm_start, end: pos.tm_end, label: 'TM', color: '#e67e22', len: tm_len },
+            { start: pos.tm_end, end: pos.seq_length, label: 'CT', color: '#27ae60', len: ct_len }
+        ];
+
+        const showGlycan = document.getElementById('showGlycan').checked;
+        const showSequons = document.getElementById('showSequons').checked;
+        const showGlycanClusters = document.getElementById('showGlycanClusters').checked;
+        const showDistalBoundary = document.getElementById('showDistalBoundary').checked;
+        const showPhospho = document.getElementById('showPhospho').checked;
+        const showDileucine = document.getElementById('showDileucine').checked;
+        const showCTLys = document.getElementById('showCTLys').checked;
+        const showDisorder = document.getElementById('showDisorder').checked;
+
+        // Draw domains
+        for (const d of domains) {
+            const x = d.start * scale;
+            const w = (d.end - d.start) * scale;
+            g.append('rect')
+                .attr('x', x).attr('y', BAR_Y).attr('width', w).attr('height', BAR_HEIGHT)
+                .attr('fill', d.color).attr('stroke', '#333').attr('stroke-width', 1);
+
+            if (w > 30) {
+                g.append('text')
+                    .attr('x', x + w / 2).attr('y', BAR_Y + 13)
+                    .attr('text-anchor', 'middle').attr('font-size', 10).attr('font-weight', 600)
+                    .attr('fill', '#fff').text(d.label);
+            }
+
+            g.append('text')
+                .attr('x', x + w / 2).attr('y', BAR_Y + 35)
+                .attr('text-anchor', 'middle').attr('font-size', 9).attr('fill', '#666')
+                .text(d.len);
+        }
+
+        // Distal boundary
+        if (showDistalBoundary && pos.distal_boundary) {
+            const bx = pos.distal_boundary * scale;
+            g.append('line')
+                .attr('x1', bx).attr('x2', bx)
+                .attr('y1', BAR_Y - 5).attr('y2', BAR_Y + BAR_HEIGHT + 5)
+                .attr('stroke', '#95a5a6').attr('stroke-dasharray', '3,3').attr('stroke-width', 2);
+        }
+
+        // Glycan clusters — amber hatched overlay
+        if (showGlycanClusters && pos.glycan_clusters_ann && pos.glycan_clusters_ann.length) {
+            // Define hatching pattern
+            const defs = svg.append('defs');
+            const patId = 'hatch-' + containerId;
+            const pat = defs.append('pattern').attr('id', patId)
+                .attr('width', 6).attr('height', 6).attr('patternUnits', 'userSpaceOnUse')
+                .attr('patternTransform', 'rotate(45)');
+            pat.append('line').attr('x1',0).attr('y1',0).attr('x2',0).attr('y2',6)
+                .attr('stroke','#ff8c00').attr('stroke-width',2);
+
+            for (const [start, end] of pos.glycan_clusters_ann) {
+                if (start >= pos.sp_end && end <= pos.tm_start) {
+                    const x = start * scale;
+                    const w = Math.max((end - start) * scale, 6);
+                    // Solid amber background
+                    g.append('rect')
+                        .attr('x', x).attr('y', BAR_Y - 2).attr('width', w).attr('height', BAR_HEIGHT + 4)
+                        .attr('fill', '#ff8c00').attr('opacity', 0.25).attr('rx', 2);
+                    // Hatched overlay
+                    g.append('rect')
+                        .attr('x', x).attr('y', BAR_Y - 2).attr('width', w).attr('height', BAR_HEIGHT + 4)
+                        .attr('fill', `url(#${patId})`).attr('opacity', 0.6).attr('rx', 2);
+                    // Border
+                    g.append('rect')
+                        .attr('x', x).attr('y', BAR_Y - 2).attr('width', w).attr('height', BAR_HEIGHT + 4)
+                        .attr('fill', 'none').attr('stroke', '#e67e22').attr('stroke-width', 1.5).attr('rx', 2);
+                }
+            }
+        }
+
+        // N-glycan sites (red lollipops above)
+        if (showGlycan && pos.n_glycan_sites) {
+            for (const site of pos.n_glycan_sites) {
+                const x = site * scale;
+                g.append('line')
+                    .attr('x1', x).attr('x2', x)
+                    .attr('y1', BAR_Y - 12).attr('y2', BAR_Y - 5)
+                    .attr('stroke', '#e74c3c').attr('stroke-width', 1.5);
+                g.append('circle')
+                    .attr('cx', x).attr('cy', BAR_Y - 12)
+                    .attr('r', 3).attr('fill', '#e74c3c');
+            }
+        }
+
+        // NxST sequons (blue triangles above)
+        if (showSequons && pos.sequon_positions) {
+            for (const pos_seq of pos.sequon_positions) {
+                const x = pos_seq * scale;
+                g.append('polygon')
+                    .attr('points', `${x},${BAR_Y - 5} ${x - 3},${BAR_Y - 10} ${x + 3},${BAR_Y - 10}`)
+                    .attr('fill', '#3498db').attr('stroke', '#2980b9').attr('stroke-width', 0.5);
+            }
+        }
+
+        // Phospho sites (purple diamonds below)
+        if (showPhospho && pos.phospho_sites) {
+            for (const site of pos.phospho_sites) {
+                const x = site * scale;
+                g.append('polygon')
+                    .attr('points', `${x},${BAR_Y + BAR_HEIGHT + 5} ${x - 3},${BAR_Y + BAR_HEIGHT + 10} ${x},${BAR_Y + BAR_HEIGHT + 15} ${x + 3},${BAR_Y + BAR_HEIGHT + 10}`)
+                    .attr('fill', '#8e44ad');
+            }
+        }
+
+        // Dileucine motifs (green squares below)
+        if (showDileucine && pos.dileucine_positions) {
+            for (const site of pos.dileucine_positions) {
+                const x = site * scale;
+                g.append('rect')
+                    .attr('x', x - 2.5).attr('y', BAR_Y + BAR_HEIGHT + 8)
+                    .attr('width', 5).attr('height', 5)
+                    .attr('fill', '#27ae60').attr('stroke', '#1e8449').attr('stroke-width', 0.5);
+            }
+        }
+
+        // CT Lysines (yellow circles below)
+        if (showCTLys && pos.lysine_positions_ct) {
+            for (const site of pos.lysine_positions_ct) {
+                const x = site * scale;
+                g.append('circle')
+                    .attr('cx', x).attr('cy', BAR_Y + BAR_HEIGHT + 12)
+                    .attr('r', 2.5).attr('fill', '#f1c40f').attr('stroke', '#d4a017').attr('stroke-width', 0.5);
+            }
+        }
+
+        // Disorder propensity — colored gradient bar below the protein
+        if (showDisorder) {
+            const DISORDER_Y = BAR_Y + BAR_HEIGHT + 26;
+            const DISORDER_H = 10;
+            const seq = result.raw._sequence || '';
+            const WINDOW = 15; // sliding window
+
+            // Compute per-residue disorder score using sliding window
+            function disorderColor(score) {
+                // Green (ordered) -> yellow -> red (disordered)
+                if (score < 0.4) return d3.interpolateRgb('#2ecc71', '#f1c40f')(score / 0.4);
+                if (score < 0.6) return d3.interpolateRgb('#f1c40f', '#e67e22')((score - 0.4) / 0.2);
+                return d3.interpolateRgb('#e67e22', '#e74c3c')((score - 0.6) / 0.4);
+            }
+
+            // Draw for each domain
+            const domainRanges = [
+                { start: pos.sp_end + 1, end: pos.tm_start, label: 'ECD' },
+                { start: pos.tm_start, end: pos.tm_end, label: 'TM' },
+                { start: pos.tm_end, end: pos.seq_length, label: 'CT' }
+            ];
+
+            for (const domain of domainRanges) {
+                const domSeq = seq.slice(domain.start, domain.end);
+                if (!domSeq) continue;
+                const DISP = new Set(['A','R','G','Q','S','P','E','K']);
+                const ORDP = new Set(['W','C','F','I','Y','V','L','N']);
+
+                // Compute windowed disorder scores
+                const len = domSeq.length;
+                const blockSize = Math.max(1, Math.floor(len / Math.max(1, Math.floor((domain.end - domain.start) * scale / 2))));
+                const nBlocks = Math.max(1, Math.ceil(len / blockSize));
+
+                for (let b = 0; b < nBlocks; b++) {
+                    const bStart = b * blockSize;
+                    const bEnd = Math.min(bStart + blockSize, len);
+                    // Expand window for smoothing
+                    const wStart = Math.max(0, bStart - Math.floor(WINDOW/2));
+                    const wEnd = Math.min(len, bEnd + Math.floor(WINDOW/2));
+                    const window = domSeq.slice(wStart, wEnd);
+                    let dCount = 0, oCount = 0;
+                    for (const aa of window) { if(DISP.has(aa)) dCount++; if(ORDP.has(aa)) oCount++; }
+                    const score = (dCount + oCount > 0) ? dCount / (dCount + oCount) : 0.5;
+
+                    const px = (domain.start + bStart) * scale;
+                    const pw = Math.max(1, (bEnd - bStart) * scale);
+                    g.append('rect')
+                        .attr('x', px).attr('y', DISORDER_Y).attr('width', pw).attr('height', DISORDER_H)
+                        .attr('fill', disorderColor(score));
+                }
+            }
+
+            // Border
+            g.append('rect')
+                .attr('x', (pos.sp_end + 1) * scale).attr('y', DISORDER_Y)
+                .attr('width', (pos.seq_length - pos.sp_end - 1) * scale).attr('height', DISORDER_H)
+                .attr('fill', 'none').attr('stroke', '#999').attr('stroke-width', 0.5);
+
+            // Label
+            g.append('text')
+                .attr('x', pos.seq_length * scale + 5).attr('y', DISORDER_Y + 8)
+                .attr('font-size', 8).attr('fill', '#666').text('disorder');
+
+            // Legend gradient
+            const lgW = 60;
+            const lgX = (pos.sp_end + 1) * scale;
+            const lgY = DISORDER_Y + DISORDER_H + 4;
+            for (let i = 0; i < lgW; i++) {
+                g.append('rect')
+                    .attr('x', lgX + i).attr('y', lgY).attr('width', 1).attr('height', 5)
+                    .attr('fill', disorderColor(i / lgW));
+            }
+            g.append('text').attr('x', lgX - 2).attr('y', lgY + 4).attr('font-size', 7).attr('fill', '#999').attr('text-anchor', 'end').text('ordered');
+            g.append('text').attr('x', lgX + lgW + 2).attr('y', lgY + 4).attr('font-size', 7).attr('fill', '#999').text('disordered');
+        }
+    }
+
+    function redrawComparison() {
+        if (window._lastFeatureComparison) drawComparisonChart(window._lastFeatureComparison);
+    }
+
+    function drawComparisonChart(data) {
+        // All 20 OLS features in model order
+        const features = OLS_CONFIG.features.map(f => f.n);
+        const featureLabels = {
+            'int_glyc_seq_density_distal_x_GRAVY_full': 'Distal glycan × GRAVY',
+            'int_glyc_seq_density_distal_x_CT_Lys_count': 'Distal glycan × CT Lys',
+            'CT_phospho_density': 'CT phospho density',
+            'CT_Pro_density': 'CT Pro density',
+            'phospho_in_CT': 'Phospho in CT',
+            'ann_cluster_x_distal': 'Glycan cluster × distal',
+            'int_CT_Lys_count_x_glyc_seq_pairs_lt50': 'CT Lys × sequon pairs',
+            'Dileucine_motifs': 'Dileucine motifs',
+            'sq_glyc_seq_pairs_lt30': 'Sequon pairs <30 [sq]',
+            'int_CT_phospho_sites_x_CT_Ser_count': 'CT phospho × Ser',
+            'CT_disorder': 'CT disorder',
+            'NxT_count': 'NxT count',
+            'disorder_full': 'Disorder (full)',
+            'sq_ECD_disorder': 'ECD disorder [sq]',
+            'TM_Leu_pct': 'TM Leu %',
+            'int_glycan_dens_x_hydrophob_x_CT_Ser_count': 'Glycan×hydro×Ser',
+            'ECD_W_pct': 'ECD Trp %',
+            'glyc_ann_largest_cluster': 'Largest glycan cluster',
+            'CT_Lys_density': 'CT Lys density',
+            'TM_GRAVY': 'TM GRAVY'
+        };
+
+        const logCheck = document.getElementById('chartLogScale');
+        const useLog = logCheck ? logCheck.checked : false;
+
+        const W = 1100, H = 420;
+        const margin = {top:30, right:150, bottom:130, left:70};
+        const w = W - margin.left - margin.right, h = H - margin.top - margin.bottom;
+
+        const chartDiv = document.getElementById('comparisonChart');
+        if (!chartDiv) return;
+        chartDiv.innerHTML = '';
+
+        const svg = d3.select('#comparisonChart').append('svg')
+            .attr('width', W).attr('height', H);
+        const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+        // Prepare all contribution values
+        let allVals = [];
+        for (const feat of features) {
+            for (const d of data) {
+                let v = d[feat] || 0;
+                allVals.push(v);
+            }
+        }
+
+        const x = d3.scaleBand().domain(features).range([0, w]).padding(0.12);
+
+        // Protein-specific colors for multi-protein distinction
+        const proteinHues = [210, 30, 280, 160, 340, 60, 120, 0];
+
+        let y;
+        const vMin = Math.min(0, ...allVals);
+        const vMax = Math.max(0, ...allVals);
+        const absMax = Math.max(Math.abs(vMin), Math.abs(vMax));
+        if (useLog) {
+            y = d3.scaleSymlog().domain([-(absMax*1.15), absMax*1.15]).range([h, 0]).constant(0.01);
+        } else {
+            y = d3.scaleLinear().domain([-(absMax*1.15), absMax*1.15]).range([h, 0]);
+        }
+
+        // Background shading for positive/negative zones
+        g.append('rect').attr('x',0).attr('y',0).attr('width',w).attr('height',y(0))
+            .attr('fill','#e8f5e9').attr('opacity',0.3);
+        g.append('rect').attr('x',0).attr('y',y(0)).attr('width',w).attr('height',h-y(0))
+            .attr('fill','#ffebee').attr('opacity',0.3);
+
+        // Zone labels
+        g.append('text').attr('x',w+5).attr('y',y(0)/2+4)
+            .attr('font-size',10).attr('fill','#2e7d32').attr('font-weight',600).attr('opacity',0.7)
+            .text('Retains');
+        g.append('text').attr('x',w+5).attr('y',(h+y(0))/2+4)
+            .attr('font-size',10).attr('fill','#c62828').attr('font-weight',600).attr('opacity',0.7)
+            .text('Removes');
+
+        // Zero line
+        g.append('line')
+            .attr('x1', 0).attr('x2', w)
+            .attr('y1', y(0)).attr('y2', y(0))
+            .attr('stroke', '#666').attr('stroke-width', 1.5);
+
+        // Draw bars — color by contribution direction (green=positive, red=negative)
+        const bandWidth = x.bandwidth() / data.length;
+        for (let i = 0; i < data.length; i++) {
+            for (const feat of features) {
+                const val = data[i][feat] || 0;
+                const fx = x(feat) + i * bandWidth;
+                const barY = val >= 0 ? y(val) : y(0);
+                const barH = Math.abs(y(val) - y(0));
+
+                // Color by contribution direction
+                const barColor = val >= 0 ? '#2e7d32' : '#c62828';
+                // Use different saturation/brightness per protein for multi-protein
+                const sat = data.length > 1 ? (0.6 + 0.3 * (i / (data.length - 1 || 1))) : 0.8;
+                const light = val >= 0 ? (data.length > 1 ? 0.35 + i * 0.08 : 0.38) : (data.length > 1 ? 0.42 + i * 0.08 : 0.45);
+                const hue = val >= 0 ? 130 : 0;
+                const fillColor = `hsl(${hue}, ${Math.round(sat*100)}%, ${Math.round(light*100)}%)`;
+
+                // Add subtle protein-specific border for multi-protein
+                g.append('rect')
+                    .attr('x', fx).attr('y', barY)
+                    .attr('width', Math.max(1, bandWidth - 1))
+                    .attr('height', Math.max(1, barH))
+                    .attr('fill', fillColor)
+                    .attr('opacity', 0.85)
+                    .attr('rx', 1)
+                    .attr('stroke', data.length > 1 ? `hsl(${proteinHues[i%proteinHues.length]}, 70%, 40%)` : 'none')
+                    .attr('stroke-width', data.length > 1 ? 1 : 0)
+                    .append('title').text(`${data[i].gene}: ${featureLabels[feat] || feat}\nContribution: ${val.toFixed(4)}\n${val >= 0 ? 'Retains on surface' : 'Removes from surface'}`);
+
+                // Value label
+                if (data.length <= 3 && Math.abs(val) > 0.001) {
+                    const labelY = val >= 0 ? barY - 3 : barY + barH + 9;
+                    g.append('text')
+                        .attr('x', fx + (bandWidth - 1) / 2).attr('y', labelY)
+                        .attr('text-anchor', 'middle').attr('font-size', 6.5).attr('fill', '#444')
+                        .text(val.toFixed(3));
+                }
+            }
+        }
+
+        // X axis with rotated labels
+        g.append('g').attr('transform', `translate(0,${h})`).call(d3.axisBottom(
+            d3.scaleBand().domain(features.map(f => featureLabels[f] || f)).range([0, w]).padding(0.12)
+        ).tickSize(0))
+            .selectAll('text').attr('transform', 'rotate(-50)').style('text-anchor', 'end').style('font-size', '9px');
+
+        // Y axis
+        g.append('g').call(d3.axisLeft(y).ticks(10).tickFormat(d3.format('.2~g'))).selectAll('text').style('font-size', '9px');
+
+        // Y-axis label
+        g.append('text').attr('transform', 'rotate(-90)').attr('x', -h/2).attr('y', -52)
+            .attr('text-anchor', 'middle').attr('font-size', 11).attr('fill', '#444').attr('font-weight', 600)
+            .text('OLS Contribution (beta × log2 value)');
+
+        // Legend (right side) — protein names with colored borders
+        const legend = svg.append('g').attr('transform', `translate(${W - margin.right + 30},${margin.top + 30})`);
+        for (let i = 0; i < data.length; i++) {
+            const hueL = proteinHues[i % proteinHues.length];
+            legend.append('rect').attr('y', i * 22).attr('width', 14).attr('height', 14)
+                .attr('fill', `hsl(${hueL}, 70%, 85%)`).attr('stroke', `hsl(${hueL}, 70%, 40%)`).attr('stroke-width', 2).attr('rx', 3);
+            legend.append('text').attr('x', 20).attr('y', i * 22 + 11)
+                .attr('font-size', '11px').attr('font-weight', '600').text(data[i].gene);
+        }
+
+        // Color legend for direction
+        const cLeg = svg.append('g').attr('transform', `translate(${W - margin.right + 30},${margin.top + 30 + data.length * 22 + 20})`);
+        cLeg.append('rect').attr('width',14).attr('height',14).attr('fill','#2e7d32').attr('opacity',0.7).attr('rx',2);
+        cLeg.append('text').attr('x',20).attr('y',11).attr('font-size','10px').attr('fill','#333').text('Positive (retains)');
+        cLeg.append('rect').attr('y',20).attr('width',14).attr('height',14).attr('fill','#c62828').attr('opacity',0.7).attr('rx',2);
+        cLeg.append('text').attr('x',20).attr('y',31).attr('font-size','10px').attr('fill','#333').text('Negative (removes)');
+    }
+
+    // ============================================================
+    // RENDER
+    // ============================================================
+    let allResults = [];
+
+    function renderCards() {
+        const container = document.getElementById('proteinCards');
+        container.innerHTML = '';
+
+        for (const r of allResults) {
+            const card = document.createElement('div');
+            card.className = 'protein-card';
+
+            const olsCls = classify(r.ols.prediction);
+            const hybCls = classify(r.hybrid.prediction);
+
+            // Check training
+            const train = TRAINING_LOOKUP[r.id];
+            const trainHTML = train ? `<div class="training-match"><strong>Training data match:</strong> Observed log2FC = ${train.l.toFixed(4)}, Hybrid pred = ${train.p.toFixed(4)}, Class = ${train.c}</div>` : '';
+
+            // Top 3 OLS drivers with biological interpretation
+            const top3 = r.ols.contribs.slice(0, 3);
+            const driverRows = r.ols.contribs.slice(0, 10).map(c => {
+                const cls = c.contribution > 0 ? 'contrib-positive' : 'contrib-negative';
+                const dir = c.contribution > 0 ? 'Retains' : 'Removes';
+                return `<tr><td>${FEATURE_DESC[c.name]||c.name}</td><td class="${cls}">${c.contribution>=0?'+':''}${c.contribution.toFixed(4)}</td><td>${dir}</td></tr>`;
+            }).join('');
+
+            // Hypothesis
+            const topDriver = top3[0];
+            const topDesc = FEATURE_DESC[topDriver.name] || topDriver.name;
+            const topDir = topDriver.contribution > 0 ? 'retaining it on the surface' : 'promoting its removal';
+            const secondDesc = FEATURE_DESC[top3[1]?.name] || '';
+
+            const bioText = top3.map(c => {
+                const desc = FEATURE_DESC[c.name]||c.name;
+                const bio = FEATURE_BIO[c.name]||'';
+                const dir = c.contribution > 0 ? '<span style="color:#1e8449">retains on surface</span>' : '<span style="color:#c0392b">promotes removal</span>';
+                return `<strong>${desc}</strong> (${dir}): ${bio}`;
+            }).join('<br><br>');
+
+            // QC warnings
+            const qcHTML = r.qc.outliers.length > 0
+                ? `<div style="margin-top:6px;">${r.qc.outliers.map(o => `<span class="outlier-tag">${FEATURE_DESC[o.name]||o.name}: z=${o.z.toFixed(1)}</span>`).join(' ')}</div>`
+                : '';
+
+            const warningsHTML = r.warnings.length > 0
+                ? `<ul class="warning-list">${r.warnings.map(w => `<li>${w}</li>`).join('')}</ul>`
+                : '';
+
+            card.innerHTML = `
+                <div class="card-header">
+                    <div>
+                        <span class="gene-name">${r.gene}</span>
+                        <span class="uniprot-id">${r.id}</span>
+                    </div>
+                    <div class="prediction-pills">
+                        <div class="pred-box">
+                            <div class="label">OLS (20-feat)</div>
+                            <div class="value">${r.ols.prediction.toFixed(3)}</div>
+                            <span class="pill pill-${olsCls.toLowerCase()}">${olsCls}</span>
+                        </div>
+                        <div class="pred-box">
+                            <div class="label">Hybrid (27-feat)</div>
+                            <div class="value">${r.hybrid.prediction.toFixed(3)}</div>
+                            <span class="pill pill-${hybCls.toLowerCase()}">${hybCls}</span>
+                        </div>
+                        <div class="pred-box">
+                            <div class="label">QC Score</div>
+                            <div class="value ${r.qc.score>=80?'qc-good':r.qc.score>=60?'qc-warn':'qc-bad'}">${r.qc.score}%</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-body">
+                    ${trainHTML}
+                    ${warningsHTML}
+                    <div class="card-columns">
+                        <div>
+                            <div class="card-section-title">OLS Feature Contributions (Top 10)</div>
+                            <div class="waterfall-container" id="wf-${r.id}"></div>
+                            <table class="driver-table" style="margin-top:10px;">
+                                <thead><tr><th>Feature</th><th>Contribution</th><th>Effect</th></tr></thead>
+                                <tbody>${driverRows}</tbody>
+                            </table>
+                        </div>
+                        <div>
+                            <div class="card-section-title">Why does ${r.gene} respond this way?</div>
+                            <div class="bio-interp">${bioText}</div>
+                            <div class="hypothesis-box">
+                                <div class="hyp-title">Testable Hypothesis</div>
+                                <div class="hyp-text">
+                                    The KIF response of <strong>${r.gene}</strong> is primarily driven by <strong>${topDesc.toLowerCase()}</strong> (${topDir}).
+                                    ${secondDesc ? `A secondary influence is <strong>${secondDesc.toLowerCase()}</strong>.` : ''}
+                                    Altering these properties experimentally should shift KIF sensitivity.
+                                </div>
+                            </div>
+                            <div class="card-section-title" style="margin-top:16px;">QC: Feature Range Check</div>
+                            <div class="qc-grid">
+                                <div class="qc-item"><div class="qc-label">Score</div><div class="qc-value ${r.qc.score>=80?'qc-good':r.qc.score>=60?'qc-warn':'qc-bad'}">${r.qc.score}%</div></div>
+                                <div class="qc-item"><div class="qc-label">Within 2σ</div><div class="qc-value">${r.qc.within2}/${r.qc.total}</div></div>
+                                <div class="qc-item"><div class="qc-label">Outliers (>3σ)</div><div class="qc-value ${r.qc.outliers.length?'qc-bad':'qc-good'}">${r.qc.outliers.length}</div></div>
+                                <div class="qc-item"><div class="qc-label">Model Agreement</div><div class="qc-value ${olsCls===hybCls?'qc-good':'qc-warn'}">${olsCls===hybCls?'Yes':'No'}</div></div>
+                            </div>
+                            ${qcHTML}
+                        </div>
+                    </div>
+                </div>
+            `;
+            container.appendChild(card);
+
+            // Draw waterfall
+            drawWaterfall(`wf-${r.id}`, r.ols.contribs.slice(0, 10), r.ols.intercept);
+        }
+    }
+
+    function drawWaterfall(containerId, contribs, intercept) {
+        const el = document.getElementById(containerId);
+        if (!el) return;
+        const W = Math.min(el.clientWidth || 500, 600), H = 220;
+        const margin = {top:10,right:10,bottom:80,left:50};
+        const w = W - margin.left - margin.right, h = H - margin.top - margin.bottom;
+
+        const svg = d3.select(`#${containerId}`).append('svg').attr('width', W).attr('height', H);
+        const g = svg.append('g').attr('transform', `translate(${margin.left},${margin.top})`);
+
+        const items = contribs.map(c => ({ label: FEATURE_DESC[c.name]||c.name, value: c.contribution }));
+
+        let cumulative = intercept;
+        const bars = items.map(item => {
+            const start = cumulative;
+            cumulative += item.value;
+            return { ...item, start, end: cumulative };
+        });
+
+        const allVals = bars.flatMap(b => [b.start, b.end]);
+        allVals.push(intercept);
+        const yMin = Math.min(...allVals) - 0.1, yMax = Math.max(...allVals) + 0.1;
+
+        const x = d3.scaleBand().domain(bars.map((_,i) => i)).range([0, w]).padding(0.25);
+        const y = d3.scaleLinear().domain([yMin, yMax]).range([h, 0]);
+
+        g.append('line').attr('x1',0).attr('x2',w).attr('y1',y(0)).attr('y2',y(0)).attr('stroke','#ccc').attr('stroke-dasharray','3,3');
+
+        g.selectAll('.bar').data(bars).join('rect')
+            .attr('x', (_,i) => x(i))
+            .attr('width', x.bandwidth())
+            .attr('y', d => y(Math.max(d.start, d.end)))
+            .attr('height', d => Math.max(1, Math.abs(y(d.start) - y(d.end))))
+            .attr('fill', d => d.value > 0 ? '#27ae60' : '#e74c3c')
+            .attr('rx', 2);
+
+        g.append('g').attr('transform', `translate(0,${h})`).call(d3.axisBottom(d3.scaleBand().domain(bars.map(b => {
+            const l = b.label; return l.length > 18 ? l.slice(0,16)+'...' : l;
+        })).range([0, w]).padding(0.25)).tickSize(0))
+            .selectAll('text').attr('transform','rotate(-45)').style('text-anchor','end').style('font-size','9px');
+
+        g.append('g').call(d3.axisLeft(y).ticks(5).tickFormat(d3.format('.2f'))).selectAll('text').style('font-size','10px');
+    }
+
+    function renderScatter() {
+        const el = document.getElementById('scatterPlot');
+        el.innerHTML = '';
+        const W = el.clientWidth || 700, H = 450;
+        const margin = {top:20,right:30,bottom:50,left:60};
+        const w = W-margin.left-margin.right, h = H-margin.top-margin.bottom;
+
+        const svg = d3.select('#scatterPlot').append('svg').attr('width',W).attr('height',H);
+        const g = svg.append('g').attr('transform',`translate(${margin.left},${margin.top})`);
+
+        const allX = TRAINING_DATA.map(d=>d.l).concat(allResults.map(r=>r.hybrid.prediction));
+        const allY = TRAINING_DATA.map(d=>d.p).concat(allResults.map(r=>r.hybrid.prediction));
+        const ext = Math.max(Math.abs(d3.min(allX)),Math.abs(d3.max(allX)),Math.abs(d3.min(allY)),Math.abs(d3.max(allY))) + 0.3;
+
+        const x = d3.scaleLinear().domain([-ext,ext]).range([0,w]);
+        const y = d3.scaleLinear().domain([-ext,ext]).range([h,0]);
+
+        g.append('line').attr('x1',x(-ext)).attr('y1',y(-ext)).attr('x2',x(ext)).attr('y2',y(ext)).attr('stroke','#ddd').attr('stroke-dasharray','4,4');
+        g.append('line').attr('x1',x(-ext)).attr('y1',y(-0.263)).attr('x2',x(ext)).attr('y2',y(-0.263)).attr('stroke','#f0c0c0').attr('stroke-dasharray','2,2');
+
+        // Training
+        g.selectAll('.train').data(TRAINING_DATA).join('circle')
+            .attr('cx',d=>x(d.l)).attr('cy',d=>y(d.p)).attr('r',4)
+            .attr('fill',d=>d.c==='Down'?'#e74c3c':'#3498db').attr('opacity',0.5);
+
+        // New predictions
+        const star = d3.symbol().type(d3.symbolStar).size(150);
+        g.selectAll('.pred').data(allResults).join('path')
+            .attr('d',star)
+            .attr('transform',d=>`translate(${x(d.hybrid.prediction)},${y(d.hybrid.prediction)})`)
+            .attr('fill','#f39c12').attr('stroke','#e67e22').attr('stroke-width',1);
+
+        // Labels
+        g.selectAll('.plabel').data(allResults).join('text')
+            .attr('x',d=>x(d.hybrid.prediction)+10).attr('y',d=>y(d.hybrid.prediction)-5)
+            .text(d=>d.gene).style('font-size','11px').style('font-weight','600').style('fill','#e67e22');
+
+        g.append('g').attr('transform',`translate(0,${h})`).call(d3.axisBottom(x).ticks(8));
+        g.append('g').call(d3.axisLeft(y).ticks(8));
+
+        svg.append('text').attr('x',W/2).attr('y',H-8).attr('text-anchor','middle').style('font-size','12px').text('Observed / Predicted log₂FC');
+        svg.append('text').attr('transform','rotate(-90)').attr('x',-H/2).attr('y',16).attr('text-anchor','middle').style('font-size','12px').text('Predicted log₂FC');
+    }
+
+    function renderSummary() {
+        const body = document.getElementById('summaryBody');
+        body.innerHTML = allResults.map(r => {
+            const t3 = r.ols.contribs.slice(0,3).map(c => FEATURE_DESC[c.name]||c.name);
+            return `<tr>
+                <td>${r.id}</td><td><strong>${r.gene}</strong></td>
+                <td>${r.ols.prediction.toFixed(3)}</td><td>${r.hybrid.prediction.toFixed(3)}</td>
+                <td><span class="pill pill-${classify(r.ols.prediction).toLowerCase()}">${classify(r.ols.prediction)}</span></td>
+                <td><span class="pill pill-${classify(r.hybrid.prediction).toLowerCase()}">${classify(r.hybrid.prediction)}</span></td>
+                <td>${r.qc.score}%</td>
+                <td>${t3[0]||''}</td><td>${t3[1]||''}</td><td>${t3[2]||''}</td>
+            </tr>`;
+        }).join('');
+    }
+
+    function populateProteinCheckboxes() {
+        const container = document.getElementById('proteinCheckboxes');
+        container.innerHTML = allResults.map(r => `
+            <label class="control-checkbox">
+                <input type="checkbox" value="${r.id}">
+                <div class="control-checkbox-label">${r.gene} <span style="color:#999; font-size:11px;">${r.id}</span></div>
+            </label>
+        `).join('');
+
+        // Attach change listeners for real-time rerendering
+        document.querySelectorAll('#proteinCheckboxes input[type="checkbox"]').forEach(cb => {
+            cb.addEventListener('change', renderProteinMaps);
+        });
+
+        // Select All checkbox
+        const selectAllCb = document.getElementById('selectAllProteins');
+        selectAllCb.addEventListener('change', function() {
+            const checkboxes = document.querySelectorAll('#proteinCheckboxes input[type="checkbox"]');
+            checkboxes.forEach(cb => {
+                cb.checked = this.checked;
+            });
+            renderProteinMaps();
+        });
+    }
+
+    function exportCSV() {
+        const header = ['UniProt_ID','Gene','OLS_log2FC','Hybrid_log2FC','OLS_Class','Hybrid_Class','QC_Score','Top_Driver_1','Top_Driver_2','Top_Driver_3','Hypothesis'];
+        const rows = allResults.map(r => {
+            const t3 = r.ols.contribs.slice(0,3);
+            return [r.id, r.gene, r.ols.prediction.toFixed(4), r.hybrid.prediction.toFixed(4),
+                classify(r.ols.prediction), classify(r.hybrid.prediction), r.qc.score,
+                FEATURE_DESC[t3[0]?.name]||'', FEATURE_DESC[t3[1]?.name]||'', FEATURE_DESC[t3[2]?.name]||'',
+                `Primarily driven by ${FEATURE_DESC[t3[0]?.name]||''}`
+            ].map(v => `"${v}"`).join(',');
+        });
+        const csv = [header.join(','), ...rows].join('\n');
+        const blob = new Blob([csv], {type:'text/csv'});
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'KIF_predictions.csv';
+        a.click();
+    }
+
+    // ============================================================
+    // MAIN
+    // ============================================================
+    document.getElementById('predictBtn').addEventListener('click', async () => {
+        const ids = parseInput(document.getElementById('uniprotInput').value);
+        if (!ids.length) { showError('Please enter at least one UniProt ID'); return; }
+
+        const btn = document.getElementById('predictBtn');
+        btn.disabled = true;
+        document.getElementById('spinner').style.display = 'inline-block';
+        allResults = [];
+
+        let success = 0;
+        for (const id of ids) {
+            showStatus(`Fetching ${id}... (${success+1}/${ids.length})`);
+            try {
+                const data = await fetchUniprot(id);
+                const features = computeFeatures(data);
+                const ols = predictOLS(features.log2);
+                const hybrid = predictHybrid(features.log2);
+                const qc = computeQC(features.log2);
+                allResults.push({ id: data.id, gene: data.gene, ols, hybrid, qc, warnings: data.warnings, raw: features.raw, log2: features.log2, positions: features.positions });
+                success++;
+            } catch(err) {
+                allResults.push({ id, gene: 'ERROR', ols:{prediction:0,contribs:[],intercept:0}, hybrid:{prediction:0,contribs:[],y_mean:0}, qc:{score:0,outliers:[],total:0,within2:0}, warnings:[err.message], raw:{}, log2:{}, positions:{} });
+            }
+        }
+
+        btn.disabled = false;
+        document.getElementById('spinner').style.display = 'none';
+
+        if (success === ids.length) showSuccess(`Successfully analyzed ${success} protein${success>1?'s':''}`);
+        else showStatus(`Done: ${success}/${ids.length} succeeded`, 'info');
+
+        document.getElementById('emptyState').style.display = 'none';
+        document.getElementById('resultsContainer').style.display = 'block';
+        document.getElementById('exportBtn').style.display = 'inline-block';
+
+        renderCards();
+        renderScatter();
+        renderSummary();
+        populateProteinCheckboxes();
+    });
+
+    document.getElementById('clearBtn').addEventListener('click', () => {
+        document.getElementById('uniprotInput').value = '';
+        document.getElementById('resultsContainer').style.display = 'none';
+        document.getElementById('emptyState').style.display = 'block';
+        document.getElementById('exportBtn').style.display = 'none';
+        document.getElementById('statusMessage').style.display = 'none';
+        allResults = [];
+    });
+
+    document.getElementById('exportBtn').addEventListener('click', exportCSV);
+
+    // Feature overlay checkboxes trigger re-render
+    ['showGlycan', 'showSequons', 'showGlycanClusters', 'showDistalBoundary', 'showPhospho', 'showDileucine', 'showCTLys', 'showDisorder'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('change', renderProteinMaps);
+    });
+
+    // Scale toggle
+    document.querySelectorAll('input[name="scaleMode"]').forEach(radio => {
+        radio.addEventListener('change', renderProteinMaps);
+    });
+
+    // Render button
+    document.getElementById('renderProtmapBtn').addEventListener('click', renderProteinMaps);
+
+    // Tabs
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+            this.classList.add('active');
+            document.getElementById('tab-' + this.dataset.tab).classList.add('active');
+        });
+    });
+
+    function showStatus(msg) { const el=document.getElementById('statusMessage'); el.textContent=msg; el.className='status-message info'; }
+    function showError(msg) { const el=document.getElementById('statusMessage'); el.textContent=msg; el.className='status-message error'; }
+    function showSuccess(msg) { const el=document.getElementById('statusMessage'); el.textContent=msg; el.className='status-message success'; }
+    </script>
+</body>
+</html>
